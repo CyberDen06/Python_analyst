@@ -30,7 +30,7 @@ const DATASETS = [
 
 const state = {
   currentWeek: null,
-  progress: { exercises: {}, quizzes: {}, notes: {}, checklist: {}, assignments: {}, detailsOpen: {} },
+  progress: { exercises: {}, quizzes: {}, notes: {}, checklist: {}, assignments: {}, code: {}, detailsOpen: {} },
   runtime: { worker: null, ready: false, error: null, pending: {}, nextId: 1 },
 };
 
@@ -58,6 +58,7 @@ function loadProgress() {
         notes: p.notes || {},
         checklist: p.checklist || {},
         assignments: p.assignments || {},
+        code: p.code || {},
         detailsOpen: p.detailsOpen || {},
       };
     }
@@ -396,6 +397,13 @@ function renderObjectives(week) {
   `;
 }
 
+function savedCellText(fullId, fallback) {
+  // Preserve deliberately cleared cells (empty string) as well as edited ones.
+  return Object.prototype.hasOwnProperty.call(state.progress.code, fullId)
+    ? state.progress.code[fullId]
+    : (fallback || "");
+}
+
 function renderBlock(block, weekId) {
   const cid = block.id;
   const fullId = `${weekId}-${cid}`;
@@ -429,7 +437,7 @@ function renderBlock(block, weekId) {
               <button class="btn ghost small" type="button" data-action="run" data-cell="${fullId}">Run ▶</button>
             </div>
           </div>
-          <textarea class="code-editor" id="editor-${fullId}" rows="${block.rows || 8}" spellcheck="false" placeholder="Type Python code here…">${esc(block.code || "")}</textarea>
+          <textarea class="code-editor" id="editor-${fullId}" rows="${block.rows || 8}" spellcheck="false" placeholder="Type Python code here…">${esc(savedCellText(fullId, block.code))}</textarea>
           <div class="code-out" id="cell-out-${fullId}"></div>
         </div>
       `;
@@ -451,7 +459,7 @@ function renderBlock(block, weekId) {
                 <button class="btn ghost small" type="button" data-action="check" data-cell="${fullId}">Check my work ▶</button>
               </div>
             </div>
-            <textarea class="code-editor" id="editor-${fullId}" rows="${block.rows || 8}" spellcheck="false" placeholder="Write your solution…">${esc(block.starter || "")}</textarea>
+            <textarea class="code-editor" id="editor-${fullId}" rows="${block.rows || 8}" spellcheck="false" placeholder="Write your solution…">${esc(savedCellText(fullId, block.starter))}</textarea>
             <div class="code-out" id="cell-out-${fullId}"></div>
           </div>
           <div class="exercise-pass-banner" id="pass-banner-${fullId}">
@@ -742,6 +750,14 @@ function wireUp(week) {
   for (const cb of $all('[data-action="assign-crit"]')) {
     cb.addEventListener("change", () => toggleAssignCrit(cb));
   }
+  for (const ta of $all(".code-editor")) {
+    ta.addEventListener("input", () => {
+      const fullId = ta.id.replace(/^editor-/, "");
+      state.progress.code[fullId] = ta.value;
+      debouncedSave();
+    });
+    ta.addEventListener("blur", saveProgress);
+  }
 }
 
 function toggleChecklist(cb) {
@@ -955,7 +971,7 @@ document.getElementById("btn-reset").addEventListener("click", () => {
   document.getElementById("reset-dialog").showModal();
 });
 document.getElementById("btn-confirm-reset").addEventListener("click", () => {
-  state.progress = { exercises: {}, quizzes: {}, notes: {}, checklist: {}, detailsOpen: {} };
+  state.progress = { exercises: {}, quizzes: {}, notes: {}, checklist: {}, assignments: {}, code: {}, detailsOpen: {} };
   saveProgress();
   document.getElementById("reset-dialog").close();
   toast("Progress reset. Starting fresh.");
